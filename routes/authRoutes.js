@@ -128,11 +128,15 @@ router.post("/login", upload.single("profileImageFile"), async (req, res) => {
 });
 
 router.post("/isLogin", async (req, res) => {
+  
+  try{
+     console.log("3. isLogin route reached");
   const userId = req.session.userId;
+  console.log(userId)
   const user = await User.findOne({
     _id: userId,
   });
-  //console.log(user)
+  console.log(user)
   let isLogin = false;
   if (userId) {
     isLogin = true;
@@ -144,9 +148,14 @@ router.post("/isLogin", async (req, res) => {
   }
   //console.log("isLogin",isLogin);
   res.status(200).json({
+    success:true,
     isLogin,
     username: user.username,
   });
+}
+catch(e){
+ console.log(e)
+}
 });
 
 router.post("/logout", async (req, res) => {

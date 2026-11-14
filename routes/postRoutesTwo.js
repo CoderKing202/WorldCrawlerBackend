@@ -7,7 +7,6 @@ const Post = require("../modals/Posts.js");
 const fs = require("fs");
 const { json } = require("stream/consumers");
 const Like = require("../modals/Likes.js");
-const Comment = require("../modals/Comments.js");
 
 router.get("/getHomePosts", async (req, res) => {
   const page = Math.max(1, req.query.page || 1);
@@ -39,7 +38,7 @@ router.get("/getSearchPagePosts", async (req, res) => {
   const page = Math.max(1, req.query.page || 1);
 
   const limit = 10;
-
+  
   try {
     // console.log(await Post.countDocuments());
 
@@ -48,7 +47,7 @@ router.get("/getSearchPagePosts", async (req, res) => {
       .sort({ _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit);
-
+    console.log(posts.length)
     res.json({
       success: true,
       posts,

@@ -8,6 +8,7 @@ const fs = require("fs");
 const { json } = require("stream/consumers");
 const Like = require("../modals/Likes.js");
 const Comment = require("../modals/Comments.js");
+const User = require("../modals/Users.js");
 
 router.post(
   "/uploadContent",
@@ -72,12 +73,15 @@ router.post(
 router.get("/getContentsDetails/:postType", async (req, res) => {
   const userId = req.session.userId;
   const { postType } = req.params;
+  const page = Math.max(1, req.query.page || 1);
+  const limit = 8;
+  console.log(page)
   try {
     if (userId) {
       let contentDetails = await Post.find({
         postType,
         author: userId,
-      });
+      }).sort({ _id: -1 }).skip((page - 1) * limit).limit(limit);
       contentDetails = contentDetails.map((detail) => {
         return {
           mediaUrl: detail.mediaUrl,
@@ -87,6 +91,7 @@ router.get("/getContentsDetails/:postType", async (req, res) => {
       res.status(200).json({
         success: true,
         contentDetails,
+        hasMore: contentDetails.length === limit
       });
     } else {
       return res.status(401).json({
@@ -205,7 +210,16 @@ router.get("/likeStatus", async (req, res) => {
 
 router.post("/comment", async (req, res) => {
   const userId = req.session.userId;
+
   const { text, postContentUrl } = req.body;
+  const user = await User.findOne({
+    _id: userId,
+  });
+  if (!user) {
+    return res.status(401).json({
+      success: false,
+    });
+  }
   try {
     const post = await Post.findOne({
       mediaUrl: postContentUrl,
@@ -233,9 +247,10 @@ router.post("/comment", async (req, res) => {
       success: true,
       text,
       user: {
-        username: post.author.username,
-        profileImageUrl: post.author.profileImage,
+        username: user.username,
+        profileImageUrl: user.profileImage,
       },
+      id: savedNewComment._id,
     });
   } catch (e) {
     console.log(e);
@@ -269,20 +284,66 @@ router.get("/getComments", async (req, res) => {
     }
     let savedComments = await Comment.find({
       post: post._id,
-    });
+    }).populate("author", "username profileImage");
     let comments = [];
     savedComments.forEach((comment) => {
       const { text } = comment;
       comments.push({
-        username: user.username,
-        imageUrl: user.ImageUrl,
+        username: comment.author.username,
+        commentOwnerImage: comment.author.profileImage,
         text,
+        id: comment._id,
       });
     });
     if (savedComments.length !== 0) {
       return res.json({ success: true, comments });
     }
   } catch (e) {
+    console.log(e);
+    res.status(500).json({
+      success: false,
+    });
+  }
+});
+router.get("/getShareList", async (req, res) => {
+  const userId = req.session.userId;
+  if (!userId) {
+    return res.status(401).json({
+      success: false,
+    });
+  }
+  const user = await User.findOne({
+    _id: userId,
+  });
+
+  const { src } = req.query;
+  try {
+    const post = await Post.findOne({
+      mediaUrl: src,
+    });
+    if (!post) {
+      return res.status(404).json({
+        success: false,
+      });
+    }
+    let savedComments = await Comment.find({
+      post: post._id,
+    }).populate("author", "username profileImage");
+    let comments = [];
+    savedComments.forEach((comment) => {
+      const { text } = comment;
+      comments.push({
+        username: comment.author.username,
+        commentOwnerImage: comment.author.profileImage,
+        text,
+        id: comment._id,
+      });
+    });
+    if (savedComments.length !== 0) {
+      return res.json({ success: true, comments });
+    }
+  } catch (e) {
+    console.log(e);
     res.status(500).json({
       success: false,
     });
