@@ -57,16 +57,16 @@ app.use(
     credentials: true,
   }),
 );
-app.use((req, res, next) => {
-  console.log("1. Request received:", req.originalUrl);
-  next();
-});
+// app.use((req, res, next) => {
+//   console.log("1. Request received:", req.originalUrl);
+//   next();
+// });
 
 app.use(sessionMiddleWare);
-app.use((req, res, next) => {
-  console.log("2. Session middleware completed");
-  next();
-});
+// app.use((req, res, next) => {
+//   console.log("2. Session middleware completed");
+//   next();
+// });
 app.use("/user", authRoutes);
 app.use("/upload",postRoutes)
 app.use("/upload",postRoutesTwo)

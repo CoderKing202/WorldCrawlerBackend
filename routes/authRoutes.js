@@ -128,34 +128,32 @@ router.post("/login", upload.single("profileImageFile"), async (req, res) => {
 });
 
 router.post("/isLogin", async (req, res) => {
-  
-  try{
-     console.log("3. isLogin route reached");
-  const userId = req.session.userId;
-  console.log(userId)
-  const user = await User.findOne({
-    _id: userId,
-  });
-  console.log(user)
-  let isLogin = false;
-  if (userId) {
-    isLogin = true;
-  } else {
-    isLogin = false;
-    return res.status(200).json({
-      isLogin,
+  try {
+    // console.log("3. isLogin route reached");
+    const userId = req.session.userId;
+    // console.log(userId);
+    const user = await User.findOne({
+      _id: userId,
     });
+    // console.log(user);
+    let isLogin = false;
+    if (userId) {
+      isLogin = true;
+    } else {
+      isLogin = false;
+      return res.status(200).json({
+        isLogin,
+      });
+    }
+    //console.log("isLogin",isLogin);
+    res.status(200).json({
+      success: true,
+      isLogin,
+      username: user.username,
+    });
+  } catch (e) {
+    console.log(e);
   }
-  //console.log("isLogin",isLogin);
-  res.status(200).json({
-    success:true,
-    isLogin,
-    username: user.username,
-  });
-}
-catch(e){
- console.log(e)
-}
 });
 
 router.post("/logout", async (req, res) => {
@@ -171,28 +169,119 @@ router.post("/logout", async (req, res) => {
     });
   });
 });
-router.get("/getUser", async (req,res)=>{
-    const userId = req.session.userId
-    const user = await User.findOne({
-      _id:userId
-    })
-     console.log("Hello")
-    if(!user){
-      return res.json({
-        success:false
-      })
-    }
-    const {passwordHash,...remainingUserProperties} = user.toObject()
-    res.json({
-      success:true,
-      user:remainingUserProperties
-    })
-})
+router.get("/getUser", async (req, res) => {
+  const userId = req.session.userId;
+  const user = await User.findOne({
+    _id: userId,
+  });
+  // console.log("Hello");
+  if (!user) {
+    return res.json({
+      success: false,
+    });
+  }
+  const { passwordHash, ...remainingUserProperties } = user.toObject();
+  res.json({
+    success: true,
+    user: remainingUserProperties,
+  });
+});
+
+router.post("/follow", async (req, res) => {
+  const userId = req.session.userId;
+  console.log(userId);
+  const { username } = req.body;
+  if (!userId) {
+    return res.status(401).json({
+      success: false,
+      message: "User could not be authenticated",
+    });
+  }
+  const user = await User.findOne({
+    username,
+  });
+  const follow = new Follow({
+    follower: userId,
+    following: user._id,
+  });
+  follow.save();
+  res.json({
+    success: true,
+  });
+});
+
+router.post("/unFollow", async (req, res) => {
+  const userId = req.session.userId;
+  const { username } = req.body;
+  if (!userId) {
+    return res.status(401).json({
+      success: false,
+      message: "User could not be authenticated",
+    });
+  }
+  const user = await User.findOne({
+    username,
+  });
+  await Follow.deleteOne({ following: user._id });
+  res.json({
+    success: true,
+  });
+});
+
+router.get("/getFollowers", async (req, res) => {
+  const { username } = req.query;
+  console.log(username);
+  const user = await User.findOne({ username });
+  console.log(user);
+  if (!user) {
+    return res.json({
+      success: false,
+      message: "User not Found",
+    });
+  }
+  const followers = await Follow.find({
+    following:user._id,
+  }).populate("follower", "username profileImage");
+  console.log(followers,"Jatin")
+  res.json({
+    success: true,
+    followersList: followers,
+  });
+  
+});
+router.get("/getFollowing", async (req, res) => {
+  const { username } = req.query;
+  console.log(username);
+  const user = await User.findOne({ username });
+  console.log(user);
+  if (!user) {
+    return res.json({
+      success: false,
+      message: "User not Found",
+    });
+  }
+  const following = await Follow.find({
+    follower:user._id,
+  }).populate("following", "username profileImage");
+  res.json({
+    success: true,
+    followingList: following,
+  });
+});
 router.get("/:username", async (req, res) => {
   const userName = req.params.username;
+  const userId = req.session.userId;
+  // console.log(req.session.userId, "Hello");
   let user = await User.findOne({
     username: userName,
   });
+  const requestId = Math.random();
+
+  // console.log(requestId, "First:", userId);
+
+  // Your existing code
+
+  // console.log(requestId, "Second:", userId);
   // user = user.
   if (user) {
     const { username, email, profileImage, bio, _id } = user;
@@ -210,6 +299,12 @@ router.get("/:username", async (req, res) => {
       author: _id,
       postType: "post",
     });
+    const following = await Follow.countDocuments({
+      following: userId,
+    });
+    let isFollowing = following != 0 ? true : false;
+    console.log(isFollowing, userId);
+    isFollowing = userId ? isFollowing : false;
     //console.log(no_of_reels);
     let userDetails = {
       username,
@@ -221,11 +316,11 @@ router.get("/:username", async (req, res) => {
       userId: _id,
       no_of_reels,
       no_of_posts,
+      isFollowing,
     };
     res.json({
       success: true,
       user: userDetails,
-     
     });
   } else {
     res.status(404).json({
@@ -233,7 +328,4 @@ router.get("/:username", async (req, res) => {
     });
   }
 });
-
-
-
 module.exports = router;

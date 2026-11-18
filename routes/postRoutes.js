@@ -70,35 +70,63 @@ router.post(
     });
   },
 );
-router.get("/getContentsDetails/:postType", async (req, res) => {
-  const userId = req.session.userId;
-  const { postType } = req.params;
-  const page = Math.max(1, req.query.page || 1);
+router.get("/getContentsDetails/:postType/:username", async (req, res) => {
+  let userId = req.session.userId;
+  let isLoggedOut = false;
+  const { postType, username } = req.params;
+  console.log(postType, username);
+  let page = Math.max(1, req.query.page || 1);
   const limit = 8;
-  console.log(page)
+  // console.log(page);
+  let contentDetails;
   try {
-    if (userId) {
-      let contentDetails = await Post.find({
-        postType,
-        author: userId,
-      }).sort({ _id: -1 }).skip((page - 1) * limit).limit(limit);
-      contentDetails = contentDetails.map((detail) => {
-        return {
-          mediaUrl: detail.mediaUrl,
-          caption: detail.caption,
-        };
+    if (!userId) {
+      page = 1;
+      const user = await User.findOne({
+        username,
       });
+      userId = user._id;
+      isLoggedOut = true;
+    }
+    console.log(page)
+    contentDetails = await Post.find({
+      postType,
+      author: userId,
+    })
+      .sort({ _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit);
+      console.log(contentDetails);
+    contentDetails = contentDetails.map((detail) => {
+      return {
+        mediaUrl: detail.mediaUrl,
+        caption: detail.caption,
+      };
+    });
+    
+    if (isLoggedOut) {
       res.status(200).json({
         success: true,
         contentDetails,
-        hasMore: contentDetails.length === limit
+        isLoggedOut,
+        hasMore: false,
       });
     } else {
-      return res.status(401).json({
-        success: false,
-        message: "please Login first",
+      res.status(200).json({
+        success: true,
+        contentDetails,
+        hasMore: contentDetails.length === limit,
+        isLoggedOut,
       });
     }
+    // }
+    //  else {
+
+    //   return res.status(401).json({
+    //     success: false,
+    //     message: "please Login first",
+    //   });
+    // }
   } catch (e) {
     return res.status(500).json({
       success: false,
