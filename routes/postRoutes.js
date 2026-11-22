@@ -74,7 +74,7 @@ router.get("/getContentsDetails/:postType/:username", async (req, res) => {
   let userId = req.session.userId;
   let isLoggedOut = false;
   const { postType, username } = req.params;
-  console.log(postType, username);
+  // console.log(postType, username);
   let page = Math.max(1, req.query.page || 1);
   const limit = 8;
   // console.log(page);
@@ -82,33 +82,33 @@ router.get("/getContentsDetails/:postType/:username", async (req, res) => {
   try {
     if (!userId) {
       page = 1;
-      const user = await User.findOne({
-        username,
-      });
-      userId = user._id;
       isLoggedOut = true;
     }
-    console.log(page)
+    const user = await User.findOne({
+      username,
+    });
+
+    // console.log(page);
     contentDetails = await Post.find({
       postType,
-      author: userId,
+      author: user._id,
     })
       .sort({ _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit);
-      console.log(contentDetails);
+    // console.log(contentDetails);
     contentDetails = contentDetails.map((detail) => {
       return {
         mediaUrl: detail.mediaUrl,
         caption: detail.caption,
       };
     });
-    
+
     if (isLoggedOut) {
       res.status(200).json({
         success: true,
         contentDetails,
-        isLoggedOut,
+        isLoggedOut:contentDetails.length === limit,// temporarily making loggedOut false if the intitial content does not exceed the limit of 8 as we want that no login button shown when the intitial content is less than the limit
         hasMore: false,
       });
     } else {

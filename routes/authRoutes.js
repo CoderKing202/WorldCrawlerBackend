@@ -303,7 +303,7 @@ router.get("/:username", async (req, res) => {
       following: userId,
     });
     let isFollowing = following != 0 ? true : false;
-    console.log(isFollowing, userId);
+    // console.log(isFollowing, userId);
     isFollowing = userId ? isFollowing : false;
     //console.log(no_of_reels);
     let userDetails = {
