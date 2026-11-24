@@ -333,48 +333,5 @@ router.get("/getComments", async (req, res) => {
     });
   }
 });
-router.get("/getShareList", async (req, res) => {
-  const userId = req.session.userId;
-  if (!userId) {
-    return res.status(401).json({
-      success: false,
-    });
-  }
-  const user = await User.findOne({
-    _id: userId,
-  });
 
-  const { src } = req.query;
-  try {
-    const post = await Post.findOne({
-      mediaUrl: src,
-    });
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-      });
-    }
-    let savedComments = await Comment.find({
-      post: post._id,
-    }).populate("author", "username profileImage");
-    let comments = [];
-    savedComments.forEach((comment) => {
-      const { text } = comment;
-      comments.push({
-        username: comment.author.username,
-        commentOwnerImage: comment.author.profileImage,
-        text,
-        id: comment._id,
-      });
-    });
-    if (savedComments.length !== 0) {
-      return res.json({ success: true, comments });
-    }
-  } catch (e) {
-    console.log(e);
-    res.status(500).json({
-      success: false,
-    });
-  }
-});
 module.exports = router;
