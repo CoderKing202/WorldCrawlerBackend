@@ -8,8 +8,10 @@ const upload = multer({ dest: "uploads/" });
 const bcrypt = require("bcrypt");
 const { deleteFile } = require("../config/googleDrive.js");
 const { uploadFile } = require("../config/googleDrive.js");
+const Notification = require("../modals/Notifications.js");
 const fs = require("fs");
-
+const mongoose = require("mongoose");
+const path = require("path");
 
 router.get("/suggestion/:letters", async (req, res) => {
   //console.log(req.params.letters);
@@ -76,14 +78,25 @@ router.post("/message", async (req, res) => {
   const receiverId = receiver._id;
 
   //console.log(receiverId);
-  let conversation = await Conversation.findOne({
-    participants: {
-      $all: [senderId, receiverId],
+  let conversation = await Conversation.findOneAndUpdate(
+    {
+      participants: {
+        $all: [senderId, receiverId],
+      },
     },
-  });
+    {
+      $set: {
+        unreadMessageExists: true,
+      },
+    },
+    {
+      new: true,
+    },
+  );
   if (!conversation) {
     conversation = await Conversation.create({
       participants: [senderId, receiverId],
+      unreadMessageExists: true,
     });
   }
   let conversationId = conversation._id;
@@ -92,6 +105,7 @@ router.post("/message", async (req, res) => {
     senderId,
     content: message,
   });
+
   const io = req.app.get("io");
   const connectedUsers = req.app.get("connectedUsers");
   const receiverSocketId = connectedUsers.get(receiverId.toString());
@@ -100,9 +114,56 @@ router.post("/message", async (req, res) => {
       ...newMessage.toObject(),
       isMine: false,
     });
+    io.to(receiverSocketId).emit("unreadMessage", {
+      conversation,
+    });
   }
+
   res.status(201).json({
     message: newMessage,
+  });
+});
+
+router.get("/getUnseenConversations", async (req, res) => {
+  const { userId } = req.session;
+  if (!userId) {
+    return res.status(401).json({
+      success: false,
+      message: "user is not logged in",
+    });
+  }
+  const unseenConversations = await Conversation.find({
+    participants: userId,
+  });
+  const unseenConversationsIds = unseenConversations.map(
+    (unseenConversation) => {
+      return unseenConversation._id;
+    },
+  );
+  const unseenMessageFromEachConvo = await Messages.aggregate([
+    {
+      $match: {
+        conversation: { $in: unseenConversationsIds },
+        senderId: { $ne: new mongoose.Types.ObjectId(userId) },
+        isRead: false,
+      },
+    },
+    {
+      $group: {
+        _id: "$senderId",
+        message: { $first: "$$ROOT" },
+      },
+    },
+    {
+      $replaceRoot: {
+        newRoot: "$message",
+      },
+    },
+  ]);
+  console.log(unseenMessageFromEachConvo);
+  res.json({
+    success: true,
+    unseenMessageFromEachConvo,
   });
 });
 
@@ -196,22 +257,20 @@ router.post(
       }
       // FYI passwordHash may not be present in the updateField so beware
       if (updateFields.includes("profileImage")) {
-        let fileId
+        let fileId;
         if (
           profileImage ===
           "http://localhost:5173/World-Crawler/defaultUserImage.jpg"
         ) {
-          
-          console.log(req.file.path)
-           fileId = await uploadFile(
+          console.log(req.file.path);
+          fileId = await uploadFile(
             req.file.path,
             req.file.originalname,
             req.file.mimetype,
             "1oaI3uaRuk-e2j860JtotnupW394RzdZb",
           );
-          console.log(fileId)
+          console.log(fileId);
         } else {
-
           let imageNamesSplitArray = profileImage.split("/");
           let imageId = imageNamesSplitArray[imageNamesSplitArray.length - 1];
           await deleteFile(imageId);
@@ -221,14 +280,13 @@ router.post(
             req.file.mimetype,
             "1oaI3uaRuk-e2j860JtotnupW394RzdZb",
           );
-        
         }
         profileImage = `http://localhost:5000/media/image/${fileId}`;
         fs.unlinkSync(req.file.path);
         updateFields = updateFields.filter((field) => {
           return field != "profileImage";
         });
-        console.log(profileImage)
+        console.log(profileImage);
         updatedData["profileImage"] = profileImage;
       }
       //console.log(profileImage);
@@ -252,6 +310,57 @@ router.post(
   },
 );
 
+router.get("/getNotification", async (req, res) => {
+  const { userId } = req.session;
+  const notifications = await Notification.find({
+    recipient: userId,
+  })
+    .sort({
+      expiresAt: 1,
+      _id: -1,
+    })
+    .populate({
+      path: "post",
+      select: "mediaUrl",
+      populate: {
+        path: "author",
+        select: "username",
+      },
+    })
+    .populate("sender", "username");
+  if (!notifications) {
+    res.status(404).json({
+      success: false,
+    });
+  }
+  res.json({
+    success: true,
+    notifications,
+  });
+});
 
+router.get("/read", async (req, res) => {
+  const { userId } = req.session;
+  const { notificationId } = req.query;
+  if (!userId) {
+    return res.status(401).json({
+      success: false,
+      message: "user is not logged in",
+    });
+  }
+  await Notification.findByIdAndUpdate(notificationId, {
+    $set: {
+      isRead: true,
+      expiresAt: new Date() + 24 * 60 * 60 * 1000,
+    },
+  });
+  const notifications = await Notification.find({
+    recipient: userId,
+  });
+  res.json({
+    success: true,
+    notifications,
+  });
+});
 
 module.exports = router;

@@ -10,6 +10,7 @@ const upload = multer({ dest: "uploads/" });
 // const jwt = require("jsonwebtoken");
 const Follow = require("../modals/Follows.js");
 const Posts = require("../modals/Posts.js");
+const Notification = require("../modals/Notifications.js");
 
 router.post("/signup", upload.single("profileImageFile"), async (req, res) => {
   /* signUp route*/
@@ -121,7 +122,9 @@ router.post("/login", upload.single("profileImageFile"), async (req, res) => {
     return;
   }
   //console.log("Hello");
+ 
   req.session.userId = user._id;
+  req.session.username = user.username;
   res.status(200).json({
     success: true,
   });
@@ -188,7 +191,8 @@ router.get("/getUser", async (req, res) => {
 });
 
 router.post("/follow", async (req, res) => {
-  const userId = req.session.userId;
+  const { userId } = req.session;
+  const loggedInUsername = req.session.username;
   console.log(userId);
   const { username } = req.body;
   if (!userId) {
@@ -204,7 +208,26 @@ router.post("/follow", async (req, res) => {
     follower: userId,
     following: user._id,
   });
-  follow.save();
+  await follow.save();
+  const notification = new Notification({
+    recipient: user._id,
+    sender: userId,
+    type: "follow",
+    message: `${loggedInUsername} start following you`,
+  });
+  let newNotification = await notification.save();
+  newNotification = await newNotification.populate("sender")
+  
+  const io = req.app.get("io");
+    const connectedUsers = req.app.get("connectedUsers");
+    console.log(connectedUsers)
+    const receiverSocketId = connectedUsers.get(user._id.toString());
+    console.log(receiverSocketId)
+    if (receiverSocketId) {
+      io.to(receiverSocketId).emit("addNotification", {
+        newNotification,
+      });
+    }
   res.json({
     success: true,
   });
@@ -223,6 +246,16 @@ router.post("/unFollow", async (req, res) => {
     username,
   });
   await Follow.deleteOne({ following: user._id });
+  const deletedNotification = await Notification.findOneAndDelete({
+    recipient: user._id,
+    type: "follow",
+  });
+    const io = req.app.get("io");
+    const connectedUsers = req.app.get("connectedUsers");
+    const receiverSocketId = connectedUsers.get(user._id.toString());
+    io.to(receiverSocketId).emit("deleteNotification",{
+      deletedNotification
+    });
   res.json({
     success: true,
   });
@@ -240,14 +273,13 @@ router.get("/getFollowers", async (req, res) => {
     });
   }
   const followers = await Follow.find({
-    following:user._id,
+    following: user._id,
   }).populate("follower", "username profileImage");
-  console.log(followers,"Jatin")
+  console.log(followers, "Jatin");
   res.json({
     success: true,
     followersList: followers,
   });
-  
 });
 router.get("/getFollowing", async (req, res) => {
   const { username } = req.query;
@@ -261,7 +293,7 @@ router.get("/getFollowing", async (req, res) => {
     });
   }
   const following = await Follow.find({
-    follower:user._id,
+    follower: user._id,
   }).populate("following", "username profileImage");
   res.json({
     success: true,
@@ -275,7 +307,7 @@ router.get("/:username", async (req, res) => {
   let user = await User.findOne({
     username: userName,
   });
-  const requestId = Math.random();
+  // const requestId = Math.random();
 
   // console.log(requestId, "First:", userId);
 
@@ -300,8 +332,9 @@ router.get("/:username", async (req, res) => {
       postType: "post",
     });
     const following = await Follow.countDocuments({
-      following: userId,
+      following: user._id,
     });
+    console.log(following)
     let isFollowing = following != 0 ? true : false;
     // console.log(isFollowing, userId);
     isFollowing = userId ? isFollowing : false;

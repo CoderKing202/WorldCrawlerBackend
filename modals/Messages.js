@@ -12,8 +12,9 @@ const MessagesSchema = mongoose.Schema(
       required: true,
     },
     content: String,
+    isRead: { type: Boolean, default: false },
   },
-  
+
   { timestamps: true },
 );
 

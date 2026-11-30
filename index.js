@@ -7,12 +7,12 @@ const authRoutes = require("./routes/authRoutes.js");
 const session = require("express-session");
 const { drive } = require("./config/googleDrive.js");
 const utilityRoutes = require("./routes/utilityRoutes.js");
-const postRoutes = require("./routes/postRoutes.js")
-const postRoutesTwo= require("./routes/postRoutesTwo.js")
-
+const postRoutes = require("./routes/postRoutes.js");
+const postRoutesTwo = require("./routes/postRoutesTwo.js");
 const http = require("http");
-const server = http.createServer(app);
 const SocketIO = require("socket.io");
+
+const server = http.createServer(app);
 const sessionMiddleWare = session({
   name: "worldcrawler.sid",
   secret: process.env.SESSION_SECRET,
@@ -26,7 +26,6 @@ const io = new SocketIO.Server(server, {
   },
 });
 
-
 const connectedUsers = new Map();
 app.set("io", io);
 app.set("connectedUsers", connectedUsers);
@@ -36,11 +35,12 @@ app.set("connectedUsers", connectedUsers);
 io.engine.use(sessionMiddleWare);
 
 io.on("connection", (socket) => {
-  ;
   const userId = socket.request.session.userId;
   if (userId) {
-    //console.log("Client connected")
+
+    console.log("Client connected",userId)
     connectedUsers.set(userId.toString(), socket.id);
+
     //console.log(connectedUsers);
     socket.on("disconnect", () => {
       connectedUsers.delete(userId.toString());
@@ -68,10 +68,9 @@ app.use(sessionMiddleWare);
 //   next();
 // });
 app.use("/user", authRoutes);
-app.use("/upload",postRoutes)
-app.use("/upload",postRoutesTwo)
+app.use("/upload", postRoutes);
+app.use("/upload", postRoutesTwo);
 app.use(utilityRoutes);
-
 
 async function startServer() {
   await connectDB(); // connection made

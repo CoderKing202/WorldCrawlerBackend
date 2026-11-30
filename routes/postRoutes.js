@@ -9,6 +9,7 @@ const { json } = require("stream/consumers");
 const Like = require("../modals/Likes.js");
 const Comment = require("../modals/Comments.js");
 const User = require("../modals/Users.js");
+const Notification = require("../modals/Notifications.js");
 
 router.post(
   "/uploadContent",
@@ -108,7 +109,7 @@ router.get("/getContentsDetails/:postType/:username", async (req, res) => {
       res.status(200).json({
         success: true,
         contentDetails,
-        isLoggedOut:contentDetails.length === limit,// temporarily making loggedOut false if the intitial content does not exceed the limit of 8 as we want that no login button shown when the intitial content is less than the limit
+        isLoggedOut: contentDetails.length === limit, // temporarily making loggedOut false if the intitial content does not exceed the limit of 8 as we want that no login button shown when the intitial content is less than the limit
         hasMore: false,
       });
     } else {
@@ -136,7 +137,8 @@ router.get("/getContentsDetails/:postType/:username", async (req, res) => {
 });
 
 router.post("/likeContent", async (req, res) => {
-  const userId = req.session.userId;
+  const { userId, username } = req.session;
+
   if (!userId) {
     return res.status(401).json({
       success: false,
@@ -147,7 +149,7 @@ router.post("/likeContent", async (req, res) => {
   try {
     const post = await Post.findOne({
       mediaUrl: src,
-    });
+    }).populate("author");
     if (!post) {
       return res.status(404).json({
         success: false,
@@ -158,7 +160,32 @@ router.post("/likeContent", async (req, res) => {
       user: userId,
     });
     await newLike.save();
-
+    const notification = new Notification({
+      recipient: post.author._id,
+      sender: userId,
+      type: "like",
+      post: post._id,
+      message: `${username} liked\u2764\uFE0F your ${post.postType}`,
+    });
+    let newNotification = await notification.save();
+    newNotification = await newNotification.populate({
+      path: "post",
+      select: "mediaUrl",
+      populate: {
+        path: "author",
+        select: "username",
+      },
+    }) 
+    const io = req.app.get("io");
+    const connectedUsers = req.app.get("connectedUsers");
+    console.log(connectedUsers)
+    const receiverSocketId = connectedUsers.get(post.author._id.toString());
+    console.log(receiverSocketId)
+    if (receiverSocketId) {
+      io.to(receiverSocketId).emit("addNotification", {
+        newNotification,
+      });
+    }
     res.status(200).json({
       success: true,
     });
@@ -181,7 +208,7 @@ router.post("/unLikeContent", async (req, res) => {
   try {
     const post = await Post.findOne({
       mediaUrl: src,
-    });
+    }).populate("author");
     if (!post) {
       return res.status(404).json({
         success: false,
@@ -191,7 +218,17 @@ router.post("/unLikeContent", async (req, res) => {
       post: post._id,
       user: userId,
     });
-
+    const deletedNotification =  await Notification.findOneAndDelete({
+      post: post._id,
+      recipient: post.author._id,
+      type: "like",
+    });
+    const io = req.app.get("io");
+    const connectedUsers = req.app.get("connectedUsers");
+    const receiverSocketId = connectedUsers.get(post.author._id.toString());
+    io.to(receiverSocketId).emit("deleteNotification",{
+      deletedNotification
+    });
     res.status(200).json({
       success: true,
     });
@@ -237,7 +274,7 @@ router.get("/likeStatus", async (req, res) => {
 });
 
 router.post("/comment", async (req, res) => {
-  const userId = req.session.userId;
+  const { userId, username } = req.session;
 
   const { text, postContentUrl } = req.body;
   const user = await User.findOne({
@@ -269,6 +306,32 @@ router.post("/comment", async (req, res) => {
     if (!savedNewComment) {
       return res.status(500).json({
         success: false,
+      });
+    }
+    let notification = new Notification({
+      recipient: post.author._id,
+      sender: userId,
+      type: "like",
+      post: post._id,
+      message: `${username} commented\u{1F4AC} '${text}' on your ${post.postType}`,
+    });
+    let newNotification = await notification.save()
+    newNotification = await newNotification.populate({
+      path: "post",
+      select: "mediaUrl",
+      populate: {
+        path: "author",
+        select: "username",
+      },
+    });
+    const io = req.app.get("io");
+    const connectedUsers = req.app.get("connectedUsers");
+    console.log(connectedUsers)
+    const receiverSocketId = connectedUsers.get(post.author._id.toString());
+    console.log(receiverSocketId)
+    if (receiverSocketId) {
+      io.to(receiverSocketId).emit("addNotification", {
+        newNotification,
       });
     }
     res.json({
