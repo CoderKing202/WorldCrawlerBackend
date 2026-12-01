@@ -262,7 +262,8 @@ router.post("/shareContents", async (req, res) => {
     let i = 0;
     for (let conversationId of conversationIds) {
       notifications.push({
-        recipient: conversations[i].participants[1],
+        recipient: conversations[i].participants
+          .filter((user) => user._id != userId)[0],
         sender: userId,
         type: "share",
         post: post._id,
@@ -284,20 +285,24 @@ router.post("/shareContents", async (req, res) => {
     const io = req.app.get("io");
     const connectedUsers = req.app.get("connectedUsers");
     console.log(connectedUsers);
-
+    const newMessages = await Messages.insertMany(messages);
     conversationIds.forEach((conversationId, key) => {
       const receiverSocketId = connectedUsers.get(
-        conversations[key].participants[1]._id.toString(),
+        conversations[key].participants
+          .filter((user) => user._id != userId)[0]
+          ._id.toString(),
       );
       console.log(receiverSocketId);
       if (receiverSocketId) {
         io.to(receiverSocketId).emit("addNotification", {
           newNotification: newNotifications[key],
         });
+        io.to(receiverSocketId).emit("unreadMessage", {
+          newMessage: newMessages[key],
+        });
       }
     });
 
-    await Messages.insertMany(messages);
     res.json({
       success: true,
     });

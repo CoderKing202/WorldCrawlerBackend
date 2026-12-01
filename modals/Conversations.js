@@ -7,8 +7,7 @@ const ConversationSchema = mongoose.Schema(
       ref: "User",
       required: true,
     },
-    // unreadMessageExists: { type: Boolean, default:false },
-    
+    unreadMessageExists: { type: Boolean, default:false },
   },
   { timestamps: true },
 );

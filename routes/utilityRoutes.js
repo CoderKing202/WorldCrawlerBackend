@@ -115,12 +115,38 @@ router.post("/message", async (req, res) => {
       isMine: false,
     });
     io.to(receiverSocketId).emit("unreadMessage", {
-      conversation,
+      newMessage,
+    });
+    io.to(receiverSocketId).emit("unreadMessageinConvo", {
+      newMessage,
+      username,
     });
   }
-
+  console.log("text");
   res.status(201).json({
     message: newMessage,
+  });
+});
+
+router.post("/readMessage", async (req, res) => {
+  const { userId } = req.session;
+  const { message } = req.body;
+  if (!userId) {
+    return res.status(401).json({
+      success: false,
+    });
+  }
+  const updatedMessage = await Messages.findOneAndUpdate(
+    {
+      _id: message._id,
+    },
+    {
+      $set: { isRead: true },
+    },
+  );
+  console.log("success")
+  res.json({
+    success: true,
   });
 });
 
@@ -160,7 +186,7 @@ router.get("/getUnseenConversations", async (req, res) => {
       },
     },
   ]);
-  console.log(unseenMessageFromEachConvo);
+  // console.log(unseenMessageFromEachConvo);
   res.json({
     success: true,
     unseenMessageFromEachConvo,
@@ -168,33 +194,121 @@ router.get("/getUnseenConversations", async (req, res) => {
 });
 
 router.get("/conversations", async (req, res) => {
-  const userId = req.session.userId;
-  let receiversIds;
-  let receivers;
-  const conversations = await Conversation.find({
-    participants: userId,
-  });
-  if (conversations.length === 0) {
-    return res.json({ success: false });
-  } else {
-    receiversIds = conversations.map((conversation) => {
-      return conversation.participants.find((id) => {
-        return id.toString() !== userId.toString();
+  try {
+    const userId = req.session.userId;
+
+    // 1. Get all conversations of current user
+    const conversations = await Conversation.find({
+      participants: userId,
+    });
+
+    const conversationsIds = conversations.map(
+      (conversation) => conversation._id,
+    );
+
+    // 2. Find conversations containing unread messages
+    const unreadConversations = await Messages.aggregate([
+      {
+        $match: {
+          conversation: { $in: conversationsIds },
+          senderId: { $ne: new mongoose.Types.ObjectId(userId) },
+          isRead: false,
+        },
+      },
+      {
+        $sort: { createdAt: -1 },
+      },
+      {
+        $group: {
+          _id: "$conversation",
+          latestUnreadMessageDate: { $first: "$createdAt" },
+        },
+      },
+      {
+        $sort: { latestUnreadMessageDate: -1 },
+      },
+      {
+        $lookup: {
+          from: "conversations",
+          localField: "_id",
+          foreignField: "_id",
+          as: "conversation",
+        },
+      },
+      {
+        $unwind: "$conversation",
+      },
+      {
+        $replaceRoot: {
+          newRoot: "$conversation",
+        },
+      },
+    ]);
+
+    // 3. Get unread conversation IDs
+    const unreadConversationsIds = new Set(
+      unreadConversations.map((conversation) => conversation._id.toString()),
+    );
+
+    // 4. Get conversations without unread messages
+    const leftOverConversations = conversations.filter(
+      (conversation) =>
+        !unreadConversationsIds.has(conversation._id.toString()),
+    );
+
+    // 5. Extract receiver IDs from unread conversations
+    const unreadReceiversIds = unreadConversations.map((conversation) =>
+      conversation.participants.find(
+        (id) => id.toString() !== userId.toString(),
+      ),
+    );
+
+    // 6. Extract receiver IDs from remaining conversations
+    const leftOverReceiversIds = leftOverConversations.map((conversation) =>
+      conversation.participants.find(
+        (id) => id.toString() !== userId.toString(),
+      ),
+    );
+
+    // 7. Fetch receiver users
+    const unreadConversationReceivers = await User.find({
+      _id: { $in: unreadReceiversIds },
+    });
+
+    const leftOverConversationReceivers = await User.find({
+      _id: { $in: leftOverReceiversIds },
+    });
+
+    // 8. Construct response
+    const conversationReceivers = [];
+
+    for (const receiver of unreadConversationReceivers) {
+      conversationReceivers.push({
+        user: receiver,
+        pendingMessages: true,
       });
+    }
+
+    for (const receiver of leftOverConversationReceivers) {
+      conversationReceivers.push({
+        user: receiver,
+        pendingMessages: false,
+      });
+    }
+    console.log(conversationReceivers);
+    // 9. Send response
+    res.json({
+      success: true,
+      receivers: conversationReceivers,
     });
-    //console.log(receiversIds);
-    receivers = await User.find({
-      _id: receiversIds,
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      success: false,
+      message: "Something went wrong",
     });
-    //console.log(receivers);
   }
-  if (receivers.length === 0) {
-    return res.json({ success: false });
-  }
-  res.json({
-    success: true,
-    receivers,
-  });
 });
 
 router.post(
@@ -202,10 +316,10 @@ router.post(
   upload.single("updatedProfileImageFile"),
   async (req, res) => {
     let userId = req.session.userId;
-    console.log(userId);
+    // console.log(userId);
     let { email, password, username, profileImage, bio } = req.body;
     const fields = ["email", "password", "username", "profileImage", "bio"];
-    console.log(email);
+    // console.log(email);
     let updateFields = [];
     const updatedData = {};
     try {
@@ -234,7 +348,7 @@ router.post(
           break;
         }
       }
-      console.log(updateFields);
+      // console.log(updateFields);
       if (updateFields.length === 0) {
         error.type = "noUpdateField";
       }
@@ -262,14 +376,14 @@ router.post(
           profileImage ===
           "http://localhost:5173/World-Crawler/defaultUserImage.jpg"
         ) {
-          console.log(req.file.path);
+          // console.log(req.file.path);
           fileId = await uploadFile(
             req.file.path,
             req.file.originalname,
             req.file.mimetype,
             "1oaI3uaRuk-e2j860JtotnupW394RzdZb",
           );
-          console.log(fileId);
+          // console.log(fileId);
         } else {
           let imageNamesSplitArray = profileImage.split("/");
           let imageId = imageNamesSplitArray[imageNamesSplitArray.length - 1];
@@ -286,14 +400,14 @@ router.post(
         updateFields = updateFields.filter((field) => {
           return field != "profileImage";
         });
-        console.log(profileImage);
+        // console.log(profileImage);
         updatedData["profileImage"] = profileImage;
       }
       //console.log(profileImage);
       for (let key of updateFields) {
         updatedData[key] = req.body[key];
       }
-      console.log("email", updatedData);
+      // console.log("email", updatedData);
       await User.findByIdAndUpdate(userId, {
         ...updatedData,
       });
@@ -328,6 +442,7 @@ router.get("/getNotification", async (req, res) => {
       },
     })
     .populate("sender", "username");
+  // console.log(notifications);
   if (!notifications) {
     res.status(404).json({
       success: false,

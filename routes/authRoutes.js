@@ -11,6 +11,8 @@ const upload = multer({ dest: "uploads/" });
 const Follow = require("../modals/Follows.js");
 const Posts = require("../modals/Posts.js");
 const Notification = require("../modals/Notifications.js");
+const Conversation = require("../modals/Conversations.js");
+const Messages = require("../modals/Messages.js");
 
 router.post("/signup", upload.single("profileImageFile"), async (req, res) => {
   /* signUp route*/
@@ -122,7 +124,7 @@ router.post("/login", upload.single("profileImageFile"), async (req, res) => {
     return;
   }
   //console.log("Hello");
- 
+
   req.session.userId = user._id;
   req.session.username = user.username;
   res.status(200).json({
@@ -216,18 +218,18 @@ router.post("/follow", async (req, res) => {
     message: `${loggedInUsername} start following you`,
   });
   let newNotification = await notification.save();
-  newNotification = await newNotification.populate("sender")
-  
+  newNotification = await newNotification.populate("sender");
+
   const io = req.app.get("io");
-    const connectedUsers = req.app.get("connectedUsers");
-    console.log(connectedUsers)
-    const receiverSocketId = connectedUsers.get(user._id.toString());
-    console.log(receiverSocketId)
-    if (receiverSocketId) {
-      io.to(receiverSocketId).emit("addNotification", {
-        newNotification,
-      });
-    }
+  const connectedUsers = req.app.get("connectedUsers");
+  console.log(connectedUsers);
+  const receiverSocketId = connectedUsers.get(user._id.toString());
+  console.log(receiverSocketId);
+  if (receiverSocketId) {
+    io.to(receiverSocketId).emit("addNotification", {
+      newNotification,
+    });
+  }
   res.json({
     success: true,
   });
@@ -250,12 +252,12 @@ router.post("/unFollow", async (req, res) => {
     recipient: user._id,
     type: "follow",
   });
-    const io = req.app.get("io");
-    const connectedUsers = req.app.get("connectedUsers");
-    const receiverSocketId = connectedUsers.get(user._id.toString());
-    io.to(receiverSocketId).emit("deleteNotification",{
-      deletedNotification
-    });
+  const io = req.app.get("io");
+  const connectedUsers = req.app.get("connectedUsers");
+  const receiverSocketId = connectedUsers.get(user._id.toString());
+  io.to(receiverSocketId).emit("deleteNotification", {
+    deletedNotification,
+  });
   res.json({
     success: true,
   });
@@ -334,7 +336,7 @@ router.get("/:username", async (req, res) => {
     const following = await Follow.countDocuments({
       following: user._id,
     });
-    console.log(following)
+    console.log(following);
     let isFollowing = following != 0 ? true : false;
     // console.log(isFollowing, userId);
     isFollowing = userId ? isFollowing : false;
@@ -361,4 +363,48 @@ router.get("/:username", async (req, res) => {
     });
   }
 });
+
+router.post("/readConversation", async (req, res) => {
+  const { username } = req.body;
+  const { userId } = req.session;
+  try {
+    const receiver = await User.findOne({
+      username,
+    });
+    if (!receiver) {
+      res.status(404).json({
+        success: false,
+      });
+    }
+    const conversation = await Conversation.findOne({
+      participants: { $all: [userId, receiver._id] },
+    });
+    if (!conversation) {
+      res.status(404).json({
+        success: false,
+      });
+    }
+    const result = await Messages.updateMany(
+      {
+        conversation: conversation._id,
+        senderId: { $ne: userId },
+        isRead: false,
+      },
+      {
+        $set: {
+          isRead: true,
+        },
+      },
+    );
+    res.json({
+      success: true,
+    });
+  } catch (e) {
+    console.log(e);
+    res.status(500).json({
+      success: false,
+    });
+  }
+});
+
 module.exports = router;
