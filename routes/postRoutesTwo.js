@@ -118,7 +118,7 @@ router.get("/getContentDetail", async (req, res) => {
     });
   }
 
-  const mediaUrl = `http://localhost:5000/media/${contentType}/${contentId}`;
+  const mediaUrl = `${process.env.VITE_API}/media/${contentType}/${contentId}`;
   const post = await Post.findOne({
     mediaUrl,
     author: user._id,
@@ -220,7 +220,7 @@ router.post("/shareContents", async (req, res) => {
         message: "Please pass the valid parameters",
       });
     }
-    const contentLink = `http://localhost:5173/World-Crawler/#/user/${username}/${contentType}/${contentId}`;
+    const contentLink = `${process.env.VITE_SITE_URL}/World-Crawler/#/user/${username}/${contentType}/${contentId}`;
     let messages = [];
     for (let conversationId of conversationIds) {
       messages.push({
@@ -247,7 +247,7 @@ router.post("/shareContents", async (req, res) => {
         message: "Nobody to share",
       });
     }
-    const mediaUrl = `http://localhost:5000/media/${contentType}/${contentId}`;
+    const mediaUrl = `${process.env.VITE_API}/media/${contentType}/${contentId}`;
     const post = await Post.findOne({
       mediaUrl,
       author: user._id,

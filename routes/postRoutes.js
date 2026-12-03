@@ -52,7 +52,7 @@ router.post(
       const post = new Post({
         author: userId,
         caption,
-        mediaUrl: `http://localhost:5000/media/${mediaType}/${fileId}`,
+        mediaUrl: `${process.env.VITE_API}/media/${mediaType}/${fileId}`,
         mediaType,
         postType,
       });

@@ -57,10 +57,10 @@ router.post("/signup", upload.single("profileImageFile"), async (req, res) => {
       "1oaI3uaRuk-e2j860JtotnupW394RzdZb",
     );
 
-    profileImage = `http://localhost:5000/media/image/${fileId}`;
+    profileImage = `${process.env.VITE_API}/media/image/${fileId}`;
     fs.unlinkSync(req.file.path);
   } else {
-    profileImage = "http://localhost:5173/World-Crawler/defaultUserImage.jpg";
+    profileImage = `${process.env.VITE_SITE_URL}/World-Crawler/defaultUserImage.jpg`;
   }
   //console.log(profileImage);
   const UserModel = new User({

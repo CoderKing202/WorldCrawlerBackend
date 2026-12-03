@@ -11,6 +11,7 @@ const postRoutes = require("./routes/postRoutes.js");
 const postRoutesTwo = require("./routes/postRoutesTwo.js");
 const http = require("http");
 const SocketIO = require("socket.io");
+const path = require("path");
 
 const server = http.createServer(app);
 const sessionMiddleWare = session({
@@ -18,15 +19,21 @@ const sessionMiddleWare = session({
   secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+  },
 });
 const io = new SocketIO.Server(server, {
   cors: {
-    origin: "http://localhost:5173",
+    origin: process.env.VITE_SITE_URL,
     credentials: true,
   },
 });
 
 const connectedUsers = new Map();
+
 app.set("io", io);
 app.set("connectedUsers", connectedUsers);
 // io.use((socket, next) => {
@@ -89,6 +96,11 @@ async function startServer() {
 //   //console.log(result.data);
 //   // return result.data.files[0]?.id;
 // };
+app.get("/test",(req,res)=>{
+  res.json({
+    success:true
+  })
+})
 
 app.get("/media/:contentType/:fileId", async (req, res) => {
   const { fileId, contentType } = req.params;
@@ -134,4 +146,9 @@ app.get("/media/:contentType/:fileId", async (req, res) => {
   }
 });
 
+app.use(
+  "/World-Crawler",
+  express.static(path.join(__dirname, "dist"))
+);
+app.set("trust proxy", 1);
 startServer();

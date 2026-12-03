@@ -68,10 +68,12 @@ router.get("/messages/:username", async (req, res) => {
 
 router.post("/message", async (req, res) => {
   const senderId = req.session.userId;
+  const senderName = req.session.username
   //console.log(senderId);
   //console.log(req.body.username);
   const { username, message } = req.body;
   //console.log(message);
+
   const receiver = await User.findOne({
     username,
   });
@@ -116,10 +118,11 @@ router.post("/message", async (req, res) => {
     });
     io.to(receiverSocketId).emit("unreadMessage", {
       newMessage,
+      senderName
     });
     io.to(receiverSocketId).emit("unreadMessageinConvo", {
       newMessage,
-      username,
+      senderName,
     });
   }
   console.log("text");
@@ -255,7 +258,7 @@ router.get("/conversations", async (req, res) => {
       (conversation) =>
         !unreadConversationsIds.has(conversation._id.toString()),
     );
-
+console.log(leftOverConversations);
     // 5. Extract receiver IDs from unread conversations
     const unreadReceiversIds = unreadConversations.map((conversation) =>
       conversation.participants.find(
@@ -295,7 +298,7 @@ router.get("/conversations", async (req, res) => {
         pendingMessages: false,
       });
     }
-    console.log(conversationReceivers);
+    // console.log(conversationReceivers);
     // 9. Send response
     res.json({
       success: true,
@@ -374,7 +377,7 @@ router.post(
         let fileId;
         if (
           profileImage ===
-          "http://localhost:5173/World-Crawler/defaultUserImage.jpg"
+          `${process.env.VITE_SITE_URL}/World-Crawler/defaultUserImage.jpg`
         ) {
           // console.log(req.file.path);
           fileId = await uploadFile(
@@ -395,7 +398,7 @@ router.post(
             "1oaI3uaRuk-e2j860JtotnupW394RzdZb",
           );
         }
-        profileImage = `http://localhost:5000/media/image/${fileId}`;
+        profileImage = `${process.env.VITE_API}/media/image/${fileId}`;
         fs.unlinkSync(req.file.path);
         updateFields = updateFields.filter((field) => {
           return field != "profileImage";
